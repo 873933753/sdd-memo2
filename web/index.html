@@ -18,8 +18,18 @@
     <p id="memo-status" role="status"></p>
 
     <h2>备忘录列表</h2>
+    <div role="status">
+      <p id="memo-delete-tip" hidden></p>
+    </div>
     <p id="memo-empty">暂无备忘录</p>
     <ul id="memo-list" aria-label="备忘录列表"></ul>
+    <dialog id="memo-delete-dialog" aria-labelledby="memo-delete-question">
+      <p id="memo-delete-question">确定删除这条备忘录吗？</p>
+      <div class="memo-delete-actions">
+        <button id="memo-delete-cancel" type="button" autofocus>取消</button>
+        <button id="memo-delete-confirm" type="button">确认</button>
+      </div>
+    </dialog>
   </main>
 </body>
 </html>

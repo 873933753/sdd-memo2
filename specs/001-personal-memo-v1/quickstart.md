@@ -34,3 +34,26 @@ Storage.prototype.setItem = () => { throw new Error('Manual storage failure'); }
 ```
 
 参阅[界面契约](contracts/ui.md)与[数据模型](data-model.md)。
+
+## V1.1 删除确认验收
+
+使用 Chrome 和 Edge 当前稳定版各执行一次下表，记录实际版本。Chrome 另执行自动化回归，在仓库根目录将 `MEMO_BROWSER` 设为当前稳定版 Chrome 可执行文件的绝对路径，再运行 `node --test tests/browser.test.mjs`，记录 Chrome 实际版本与测试结果。每项从无现存失败提示的页面状态开始。定时场景用录屏或开发者工具时间记录核对。
+
+| 对应标准 | 操作与预期 |
+| --- | --- |
+| SC-111、SC-006 | 打开删除确认，核对句子、两个按钮、初始取消焦点及页面样式。模拟保存失败后核对 Tips 使用相同视觉风格。 |
+| SC-112、SC-002、SC-005 | 准备两条记录，分别用取消按钮、Esc 和遮罩取消，每次核对零写入、列表原样及焦点回到触发按钮。再仅用 Tab 和 Enter 发起删除，分别以 Enter 激活默认取消、Esc 取消，并用 Tab 或 Shift+Tab 到确认后按 Enter。核对确认成功且焦点在剩余条目的删除按钮。 |
+| SC-113、SC-004 | 按上节阻断存储写入。确认删除后，弹窗关闭、列表原样、焦点返回、只有一条「保存失败」Tips 可见，通用状态区域未新增本次删除错误，Tips 在 2 秒后隐藏。再用两次间隔约 1 秒的失败验证同一节点复用，始终只有一条删除失败 Tips，最近一次失败后约 2 秒隐藏（主 SPEC FR-010）。刷新恢复写入，分别取消和成功确认，核对新出现的失败 Tips 为零。 |
+| SC-114、SC-005 | 分别删除有下一条的条目、仅有上一条的条目和唯一条目。核对焦点对应下一条删除、上一条删除和正文输入框。再次阻断写入并确认删除，核对焦点返回原按钮。 |
+| SC-002、SC-003 | 添加两条相同正文，上方标为已完成。对下方取消后核对两条与各自状态，随后确认删除下方，核对只剩上方已完成条目。关闭后用同一浏览器和地址重新打开，核对结果一致。 |
+
+在专用验收页面可用下面的控制台探针记录调用次数。每次取消前后读取 `window.memoWriteCount`，差值应为零。刷新会移除探针，探针与阻断写入的脚本分开运行。
+
+```javascript
+const originalSetItem = Storage.prototype.setItem;
+window.memoWriteCount = 0;
+Storage.prototype.setItem = function (key, value) {
+  if (key === 'personal-memo-v1') window.memoWriteCount += 1;
+  return originalSetItem.call(this, key, value);
+};
+```

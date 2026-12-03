@@ -145,14 +145,27 @@ async function enterText(text) {
   await key('Enter', 13);
 }
 
-async function decideDeletion(accept) {
-  const dialog = page.nextEvent('Page.javascriptDialogOpening');
-  const press = key('Enter', 13);
-  const { type, message } = await dialog;
-  await page.send('Page.handleJavaScriptDialog', { accept });
-  await press;
-  assert.equal(type, 'confirm');
-  assert.match(message, /删除/);
+async function openDeletion() {
+  await key('Enter', 13);
+  assert.equal(await evaluate('document.querySelector("#memo-delete-dialog").open'), true);
+  assert.equal(await evaluate('document.activeElement.id'), 'memo-delete-cancel');
+}
+
+async function confirmDeletion() {
+  await key('Tab', 9);
+  assert.equal(await evaluate('document.activeElement.id'), 'memo-delete-confirm');
+  await key('Enter', 13);
+  await assertDialogClosed();
+}
+
+async function assertDialogClosed() {
+  assert.equal(await evaluate('document.querySelector("#memo-delete-dialog").open'), false);
+}
+
+async function clickAt(x, y) {
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  }
 }
 
 async function entries() {
@@ -168,6 +181,12 @@ const rawStorage = 'localStorage.getItem(' + JSON.stringify(storageKey) + ')';
 const status = 'document.querySelector("#memo-status").textContent';
 const input = 'document.querySelector("#memo-text").value';
 const focus = 'document.activeElement';
+const focusedRow = focus + '.closest("li").dataset.id';
+const tip = 'document.querySelector("#memo-delete-tip")';
+
+async function assertNoDeletionTip() {
+  assert.deepEqual(await evaluate('[' + tip + '.hidden, ' + tip + '.textContent]'), [true, '']);
+}
 
 async function reset() {
   await evaluate('localStorage.removeItem(' + JSON.stringify(storageKey) + ')');
@@ -268,8 +287,8 @@ test('SC-001: keyboard creation preserves literal multiline text and rejects all
 
 test('SC-002/003/005: keyboard toggle, color, focus, deletion, and same-origin reopening', { timeout: 10000 }, async () => {
   await reset();
-  await enterText('待删除');
-  await enterText('  保留\n第一条  ');
+  await enterText('相同正文');
+  await enterText('相同正文');
   await enterText('保留第二条');
   const before = await entries();
   await key('Tab', 9);
@@ -294,16 +313,63 @@ test('SC-002/003/005: keyboard toggle, color, focus, deletion, and same-origin r
   await key('Tab', 9);
   await key('Tab', 9);
   assert.equal(await evaluate(focus + '.closest("li").dataset.id'), before[2].id);
-  await decideDeletion(false);
-  assert.deepEqual(await entries(), completed);
-  assert.equal(await evaluate(focus + '.closest("li").dataset.id'), before[2].id);
-  await decideDeletion(true);
+  const saved = await evaluate(rawStorage);
+  await evaluate(`(() => {
+    const write = Storage.prototype.setItem;
+    window.memoWriteCount = 0;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === ${JSON.stringify(storageKey)}) window.memoWriteCount++;
+      return write.call(this, key, value);
+    };
+  })()`);
+  await openDeletion();
+  assert.deepEqual(await evaluate(`(() => {
+    const dialog = document.querySelector('#memo-delete-dialog');
+    return [
+      document.getElementById(dialog.getAttribute('aria-labelledby')).textContent,
+      ...Array.from(dialog.querySelectorAll('button'), button => button.textContent),
+    ];
+  })()`), ['确定删除这条备忘录吗？', '取消', '确认']);
+  for (const cancel of [
+    async () => {
+      const [x, y] = await evaluate(`(() => {
+        const bounds = document.querySelector('#memo-delete-cancel').getBoundingClientRect();
+        return [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2];
+      })()`);
+      await clickAt(x, y);
+    },
+    () => key('Escape', 27),
+    () => clickAt(5, 5),
+    () => key('Enter', 13),
+  ]) {
+    await cancel();
+    await assertDialogClosed();
+    assert.equal(await evaluate(focusedRow), before[2].id);
+    assert.equal(await evaluate('window.memoWriteCount'), 0);
+    assert.equal(await evaluate(rawStorage), saved);
+    assert.deepEqual(await entries(), completed);
+    await assertNoDeletionTip();
+    await openDeletion();
+  }
+  await confirmDeletion();
+  assert.equal(await evaluate('window.memoWriteCount'), 1);
+  await assertNoDeletionTip();
   assert.deepEqual(await entries(), completed.slice(0, 2));
   assert.equal(await evaluate(focus + '.closest("li").dataset.id'), before[1].id);
   page.close();
   assert.equal((await fetch(debuggerUrl + '/json/close/' + targetId)).ok, true);
   await openTab();
   assert.deepEqual(await entries(), completed.slice(0, 2));
+  await evaluate('document.querySelector("#memo-list button").focus()');
+  await openDeletion();
+  await confirmDeletion();
+  assert.equal(await evaluate(focusedRow), before[1].id);
+  await assertNoDeletionTip();
+  await openDeletion();
+  await confirmDeletion();
+  assert.equal(await evaluate(focus + '.id'), 'memo-text');
+  assert.equal(await evaluate(rawStorage), '[]');
+  await assertNoDeletionTip();
 });
 
 test('SC-004: corrupt reads preserve storage and prevent writes until recovered', { timeout: 10000 }, async () => {
@@ -323,7 +389,7 @@ test('SC-004: corrupt reads preserve storage and prevent writes until recovered'
   assert.equal(await evaluate('document.querySelector("#memo-add").disabled'), false);
 });
 
-test('SC-004: failed add, toggle, and confirmed delete preserve the last saved state', { timeout: 10000 }, async () => {
+test('SC-004: failed add and toggle retain their original feedback and state', { timeout: 10000 }, async () => {
   await reset();
   await enterText('已保存');
   const before = await entries();
@@ -333,18 +399,81 @@ test('SC-004: failed add, toggle, and confirmed delete preserve the last saved s
   assert.match(await evaluate(status), /保存失败|无法保存/);
   assert.equal(await evaluate(input), '重试的内容');
   assert.deepEqual(await entries(), before);
+  await assertNoDeletionTip();
+  await evaluate('document.querySelector("#memo-status").textContent = ""');
   await evaluate('document.querySelector("#memo-list input[type=checkbox]").focus()');
   await key(' ', 32);
   assert.match(await evaluate(status), /保存失败|无法保存/);
   assert.deepEqual(await entries(), before);
   assert.equal(await evaluate(focus + '.type'), 'checkbox');
-  await key('Tab', 9);
-  await decideDeletion(true);
-  assert.match(await evaluate(status), /保存失败|无法保存/);
-  assert.deepEqual(await entries(), before);
+  await assertNoDeletionTip();
   assert.equal(await evaluate(rawStorage), saved);
   await navigate();
   assert.deepEqual(await entries(), before);
   await enterText('故障解除');
   assert.equal((await entries())[0].text, '故障解除');
+});
+
+test('SC-004/113/114: failed deletion preserves data and restarts one two-second tip', { timeout: 15000 }, async () => {
+  await reset();
+  await enterText('保留第一条');
+  await enterText('保留第二条');
+  const before = await entries();
+  const saved = await evaluate(rawStorage);
+  await evaluate(`(() => {
+    window.tipNode = ${tip};
+    window.tipShownAt = [];
+    window.tipHiddenAt = [];
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (record.attributeName === 'hidden') {
+          (window.tipNode.hidden ? window.tipHiddenAt : window.tipShownAt).push(performance.now());
+        }
+      }
+    }).observe(window.tipNode, { attributes: true, attributeFilter: ['hidden'] });
+    window.failedWrites = [];
+    Storage.prototype.setItem = () => {
+      window.failedWrites.push(performance.now());
+      throw new DOMException('test', 'QuotaExceededError');
+    };
+    document.querySelector('#memo-list button').focus();
+  })()`);
+  const failDeletion = async () => {
+    await openDeletion();
+    await confirmDeletion();
+    assert.equal(await evaluate(focusedRow), before[0].id);
+    assert.deepEqual(await entries(), before);
+    assert.equal(await evaluate(rawStorage), saved);
+    assert.equal(await evaluate(status), '');
+    assert.deepEqual(await evaluate(`[
+      document.querySelectorAll('#memo-delete-tip').length,
+      ${tip} === window.tipNode,
+      ${tip}.hidden,
+      ${tip}.textContent,
+      ${tip}.getClientRects().length > 0,
+    ]`), [1, true, false, '保存失败', true]);
+  };
+  const assertExpired = async (hideIndex, writeIndex) => {
+    const elapsed = await eventually(() => evaluate(`window.tipHiddenAt[${hideIndex}] === undefined
+      ? null : window.tipHiddenAt[${hideIndex}] - window.failedWrites[${writeIndex}]`), 'tip to expire');
+    assert.ok(elapsed >= 1950 && elapsed <= 2750, `Tip expired after ${elapsed} ms`);
+    await assertNoDeletionTip();
+  };
+
+  await failDeletion();
+  await assertExpired(0, 0);
+  await failDeletion();
+  await delay(800);
+  await failDeletion();
+  const [gap, shownCount, hiddenCount] = await evaluate(`[
+    window.failedWrites[2] - window.failedWrites[1],
+    window.tipShownAt.length,
+    window.tipHiddenAt.length,
+  ]`);
+  assert.ok(gap >= 750 && gap < 1950, `Repeated failure came after ${gap} ms`);
+  assert.equal(shownCount, 2);
+  assert.equal(hiddenCount, 1);
+  await assertExpired(1, 2);
+  await navigate();
+  assert.deepEqual(await entries(), before);
 });

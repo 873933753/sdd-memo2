@@ -30,6 +30,13 @@ function start() {
   const list = document.querySelector('#memo-list');
   const empty = document.querySelector('#memo-empty');
   const status = document.querySelector('#memo-status');
+  const dialog = document.querySelector('#memo-delete-dialog');
+  const cancel = document.querySelector('#memo-delete-cancel');
+  const confirm = document.querySelector('#memo-delete-confirm');
+  const tip = document.querySelector('#memo-delete-tip');
+  let deletion;
+  let tipTimer;
+  let backdropPress;
 
   let records;
   try {
@@ -42,11 +49,11 @@ function start() {
     return;
   }
 
-  function save(candidate) {
+  function save(candidate, failureStatus = status) {
     try {
       writeMemos(window.localStorage, candidate);
     } catch {
-      status.textContent = '保存失败，请重试。';
+      if (failureStatus) failureStatus.textContent = '保存失败，请重试。';
       return false;
     }
     records = candidate;
@@ -58,6 +65,60 @@ function start() {
     list.replaceChildren(...records.map(makeRow));
     empty.hidden = records.length > 0;
   }
+
+  function closeDeletion() {
+    deletion = undefined;
+    backdropPress = undefined;
+    dialog.close();
+  }
+
+  function cancelDeletion() {
+    const trigger = deletion.trigger;
+    closeDeletion();
+    trigger.focus();
+  }
+
+  function isBackdrop(event) {
+    if (event.target !== dialog) return false;
+    const bounds = dialog.getBoundingClientRect();
+    return event.clientX < bounds.left || event.clientX >= bounds.right ||
+      event.clientY < bounds.top || event.clientY >= bounds.bottom;
+  }
+
+  cancel.addEventListener('click', cancelDeletion);
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    cancelDeletion();
+  });
+  dialog.addEventListener('pointerdown', event => {
+    backdropPress = isBackdrop(event) ? event.pointerId : undefined;
+  });
+  dialog.addEventListener('pointercancel', () => { backdropPress = undefined; });
+  dialog.addEventListener('pointerup', event => {
+    if (backdropPress === event.pointerId && isBackdrop(event)) cancelDeletion();
+    backdropPress = undefined;
+  });
+  confirm.addEventListener('click', () => {
+    const { id, trigger, nextId, previousId } = deletion;
+    const saved = save(records.filter(memo => memo.id !== id), null);
+    closeDeletion();
+    if (!saved) {
+      trigger.focus();
+      clearTimeout(tipTimer);
+      tip.hidden = false;
+      tip.textContent = '保存失败';
+      tipTimer = setTimeout(() => {
+        tip.hidden = true;
+        tip.textContent = '';
+      }, 2000);
+      return;
+    }
+    render();
+    const rows = Array.from(list.children);
+    const next = rows.find(row => row.dataset.id === nextId);
+    const previous = rows.find(row => row.dataset.id === previousId);
+    (next?.querySelector('button') ?? previous?.querySelector('button') ?? input).focus();
+  });
 
   function makeRow(record, index) {
     const row = document.createElement('li');
@@ -90,18 +151,14 @@ function start() {
     });
 
     remove.addEventListener('click', () => {
-      if (!window.confirm('确定删除这条备忘录吗？')) {
-        remove.focus();
-        return;
-      }
       const currentIndex = records.findIndex(memo => memo.id === record.id);
-      if (!save(records.filter(memo => memo.id !== record.id))) {
-        remove.focus();
-        return;
-      }
-      render();
-      const neighbor = list.children[Math.min(currentIndex, records.length - 1)];
-      (neighbor?.querySelector('button') ?? input).focus();
+      deletion = {
+        id: record.id,
+        trigger: remove,
+        nextId: records[currentIndex + 1]?.id,
+        previousId: records[currentIndex - 1]?.id,
+      };
+      dialog.showModal();
     });
 
     row.append(checkbox, body, remove);

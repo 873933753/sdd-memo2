@@ -116,3 +116,35 @@ input[type="checkbox"] {
 .is-complete .memo-text {
   color: #666;
 }
+
+#memo-delete-dialog {
+  max-width: calc(100% - 4rem);
+  padding: 1.25rem;
+  border: 1px solid #7b9387;
+  border-radius: .5rem;
+  background: white;
+  color: inherit;
+}
+
+#memo-delete-dialog::backdrop {
+  background: rgb(24 41 35 / 55%);
+}
+
+#memo-delete-question {
+  margin: 0 0 1rem;
+}
+
+.memo-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: .6rem;
+}
+
+#memo-delete-tip {
+  margin: 0 0 .75rem;
+  padding: .45rem .75rem;
+  border: 1px solid #982c28;
+  border-radius: .4rem;
+  background: white;
+  color: #982c28;
+}
