@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>个人备忘录</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>个人备忘录</h1>
+    <form id="memo-form">
+      <label for="memo-text">备忘录内容</label>
+      <textarea id="memo-text" rows="4" aria-describedby="memo-status"></textarea>
+      <button id="memo-add" type="submit" disabled>添加备忘录</button>
+    </form>
+    <p id="memo-status" role="status"></p>
+
+    <h2>备忘录列表</h2>
+    <p id="memo-empty">暂无备忘录</p>
+    <ul id="memo-list" aria-label="备忘录列表"></ul>
+  </main>
+</body>
+</html>

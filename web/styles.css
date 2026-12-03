@@ -1,0 +1,118 @@
+:root {
+  font: 1rem/1.55 system-ui, sans-serif;
+  color: #182923;
+  background: #f3f7f4;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 42rem;
+  margin: clamp(1rem, 6vw, 4rem) auto;
+  padding: 0 1.25rem;
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+h2 {
+  margin: 1.5rem 0 .75rem;
+  font-size: 1.25rem;
+}
+
+form {
+  display: grid;
+  gap: .6rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+textarea,
+button {
+  font: inherit;
+}
+
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: .75rem;
+  border: 1px solid #7b9387;
+  border-radius: .5rem;
+  resize: vertical;
+}
+
+button {
+  padding: .35rem .75rem;
+  border: 1px solid #7b9387;
+  border-radius: .4rem;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+  align-self: start;
+}
+
+#memo-add {
+  justify-self: start;
+  padding: .55rem .95rem;
+  background: #205c46;
+  color: white;
+  border-color: #205c46;
+}
+
+#memo-add:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid #226c9a;
+  outline-offset: 3px;
+}
+
+#memo-status {
+  margin: .5rem 0 0;
+  color: #982c28;
+}
+
+#memo-empty {
+  color: #53645d;
+}
+
+ul {
+  display: grid;
+  gap: .5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .65rem;
+  padding: .8rem;
+  background: white;
+  border: 1px solid #ccd9d1;
+  border-radius: .5rem;
+}
+
+input[type="checkbox"] {
+  margin: .38em 0 0;
+  accent-color: #205c46;
+}
+
+.memo-text {
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+}
+
+.is-complete .memo-text {
+  color: #666;
+}
